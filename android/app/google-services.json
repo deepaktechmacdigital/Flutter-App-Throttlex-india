@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "871194961709",
+    "project_id": "throttlex-india",
+    "storage_bucket": "throttlex-india.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:871194961709:android:0b8a726c6d6a4d698dd5a4",
+        "android_client_info": {
+          "package_name": "com.throttlexindia.throttlex_india_new"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOtJiwR7AwImC-EQw61sc3YUQuZdPHIsM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

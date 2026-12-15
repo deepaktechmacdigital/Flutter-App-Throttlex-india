@@ -1,0 +1,1195 @@
+﻿
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\pubspec.yaml =====
+
+name: throttlex_india_new
+description: "Shopify ecommerce mobile application"
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The following adds the Cupertino Icons font to your application.
+  # Use with the CupertinoIcons class for iOS style icons.
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # To add assets to your application, add an assets section, like this:
+
+  assets:
+    - assets/images/
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\app.dart =====
+
+
+import 'package:flutter/material.dart';
+import 'core/theme/app_theme.dart';
+import 'features/home/home_page.dart';
+
+class ThrottleXApp extends StatelessWidget {
+  const ThrottleXApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ThrottleX India',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const HomePage(),
+    );
+  }
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\main.dart =====
+
+
+import 'package:flutter/material.dart';
+import 'app.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ThrottleXApp());
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\core\routing\app_routes.dart =====
+
+
+class AppRoutes {
+  AppRoutes._();
+
+  static const String home = '/';
+  static const String collections = '/collections';
+  static const String products = '/products';
+  static const String productDetails = '/product-details';
+  static const String search = '/search';
+  static const String cart = '/cart';
+  static const String login = '/login';
+  static const String signup = '/signup';
+  static const String account = '/account';
+  static const String checkout = '/checkout';
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\core\theme\app_theme.dart =====
+
+
+import 'package:flutter/material.dart';
+
+class AppTheme {
+  AppTheme._();
+
+  static ThemeData get lightTheme {
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFEF840D),
+        brightness: Brightness.light,
+      ),
+      scaffoldBackgroundColor: Colors.white,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\features\collections\collection_page.dart =====
+
+
+import 'package:flutter/material.dart';
+import '../../services/shopify_service.dart';
+
+class CollectionPage extends StatefulWidget {
+  final String collectionHandle;
+  final String collectionTitle;
+
+  const CollectionPage({
+    super.key,
+    required this.collectionHandle,
+    required this.collectionTitle,
+  });
+
+  @override
+  State<CollectionPage> createState() => _CollectionPageState();
+}
+
+class _CollectionPageState extends State<CollectionPage> {
+  late Future<List<Map<String, dynamic>>> _productsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _productsFuture = ShopifyService.getCollectionProducts(
+      handle: widget.collectionHandle,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7F7F7),
+      appBar: AppBar(
+        title: Text(
+          widget.collectionTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        backgroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _productsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFFFF4D00),
+              ),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Products load nahi hue.\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final products = snapshot.data ?? [];
+
+          if (products.isEmpty) {
+            return const Center(
+              child: Text('Is collection mein koi product nahi mila.'),
+            );
+          }
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: products.length,
+            gridDelegate:
+            const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 0.65,
+            ),
+            itemBuilder: (context, index) {
+              final product = products[index];
+
+              final title = product['title']?.toString() ?? '';
+              final imageUrl =
+              product['featuredImage']?['url']?.toString();
+
+              final price = product['priceRange']
+              ?['minVariantPrice']?['amount']
+                  ?.toString() ??
+                  '0.00';
+
+              final currency = product['priceRange']
+              ?['minVariantPrice']?['currencyCode']
+                  ?.toString() ??
+                  'INR';
+
+              final available =
+                  product['availableForSale'] == true;
+
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFEEEEEE),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: imageUrl != null &&
+                            imageUrl.isNotEmpty
+                            ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                          const Icon(
+                            Icons.two_wheeler,
+                            size: 55,
+                            color: Color(0xFFFF4D00),
+                          ),
+                        )
+                            : const Icon(
+                          Icons.two_wheeler,
+                          size: 55,
+                          color: Color(0xFFFF4D00),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$currency $price',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      available ? 'In stock' : 'Sold out',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: available
+                            ? Colors.green
+                            : Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\features\home\home_page.dart =====
+
+
+import 'package:flutter/material.dart';
+import '../../services/shopify_service.dart';
+
+const Color brandOrange = Color(0xFFFF4D00);
+const Color brandBlack = Color(0xFF111111);
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7F7F7),
+      appBar: AppBar(
+        backgroundColor: Colors.white70,
+
+        title: Image.asset(
+          'assets/images/new_throttlex_logo-bg-remove.png',
+          // height: 50,
+          width: 60,
+          fit: BoxFit.contain,
+        ),
+
+        actions: [
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.favorite_border),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.shopping_cart_outlined),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 20),
+        children: const [
+          _SearchBar(),
+          _HeroBanner(),
+          _SectionTitle(title: 'SHOP BY CATEGORY'),
+          _CategorySection(),
+          _SectionTitle(title: 'TRENDING UPGRADES'),
+          _ProductSection(),
+          _SectionTitle(title: 'SHOP BY BIKE BRAND'),
+          _BrandSection(),
+          _TrustSection(),
+        ],
+      ),
+      bottomNavigationBar: const _BottomNavigation(),
+    );
+  }
+}
+
+class _SearchBar extends StatelessWidget {
+  const _SearchBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: 'Search for bike parts',
+          prefixIcon: const Icon(Icons.search),
+          filled: true,
+          fillColor: const Color(0xFFF5F5F5),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroBanner extends StatelessWidget {
+  const _HeroBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: brandBlack,
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF202020), Color(0xFF484848)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'PREMIUM PARTS & ACCESSORIES',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 10,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'UPGRADE\nYOUR RIDE.',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 34,
+              height: 1.05,
+              fontWeight: FontWeight.w900,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Find the right parts for your next ride.',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: brandOrange,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () {},
+                child: const Text('SHOP PARTS'),
+              ),
+              const SizedBox(width: 10),
+              const Icon(
+                Icons.two_wheeler,
+                color: brandOrange,
+                size: 48,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+
+  const _SectionTitle({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: brandBlack,
+          fontSize: 17,
+          fontWeight: FontWeight.w900,
+          fontStyle: FontStyle.italic,
+        ),
+      ),
+    );
+  }
+}
+
+
+class _CategorySection extends StatefulWidget {
+  const _CategorySection();
+
+  @override
+  State<_CategorySection> createState() => _CategorySectionState();
+}
+
+class _CategorySectionState extends State<_CategorySection> {
+  late Future<List<Map<String, dynamic>>> _collectionsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _collectionsFuture = ShopifyService.getCollections();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 185,
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _collectionsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: brandOrange),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(
+                'Collections load nahi hui:\n${snapshot.error}',
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            );
+          }
+
+          final allCollections = snapshot.data ?? [];
+
+          const allowedHandles = {
+            'apache',
+            'avenger',
+            'bajaj-kits',
+            'benelli-kits',
+            'benelli-tnt-600i-600gt',
+            'bmw-g310r-g310gs',
+          };
+
+          final collections = allCollections.where((collection) {
+            final handle = collection['handle']?.toString() ?? '';
+            return allowedHandles.contains(handle);
+          }).toList();
+
+          if (collections.isEmpty) {
+            return const Center(
+              child: Text('Shopify mein koi collection nahi mili.'),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            scrollDirection: Axis.horizontal,
+            itemCount: collections.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final collection = collections[index];
+              final title = collection['title']?.toString() ?? '';
+              final imageUrl =
+              collection['image']?['url']?.toString();
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('$title selected')),
+                  );
+                },
+                child: Container(
+                  width: 168,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFEEEEEE),
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0D000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: imageUrl != null && imageUrl.isNotEmpty
+                            ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.contain,
+                          width: double.infinity,
+                          errorBuilder: (_, __, ___) =>
+                          const Icon(
+                            Icons.two_wheeler,
+                            color: brandOrange,
+                            size: 55,
+                          ),
+                        )
+                            : const Icon(
+                          Icons.two_wheeler,
+                          color: brandOrange,
+                          size: 55,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 25,
+                        height: 2,
+                        color: brandOrange,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+
+class _ProductSection extends StatefulWidget {
+  const _ProductSection();
+
+  @override
+  State<_ProductSection> createState() => _ProductSectionState();
+}
+
+class _ProductSectionState extends State<_ProductSection> {
+  late Future<List<Map<String, dynamic>>> _productsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _productsFuture = ShopifyService.getProducts(first: 10);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 265,
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _productsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: brandOrange,
+              ),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'Products load nahi hue.\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            );
+          }
+
+          final products = snapshot.data ?? [];
+
+          if (products.isEmpty) {
+            return const Center(
+              child: Text('Abhi koi product available nahi hai.'),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            scrollDirection: Axis.horizontal,
+            itemCount: products.length,
+            separatorBuilder: (_, __) =>
+            const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final product = products[index];
+
+              final title =
+                  product['title']?.toString() ?? 'Product';
+
+              final imageUrl =
+              product['featuredImage']?['url']?.toString();
+
+              final price = product['priceRange']
+              ?['minVariantPrice']?['amount']
+                  ?.toString() ??
+                  '0.00';
+
+              final currency = product['priceRange']
+              ?['minVariantPrice']?['currencyCode']
+                  ?.toString() ??
+                  'INR';
+
+              final available =
+                  product['availableForSale'] == true;
+
+              return Container(
+                width: 168,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFEEEEEE),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF5F5F5),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: imageUrl != null &&
+                            imageUrl.isNotEmpty
+                            ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.contain,
+                          errorBuilder:
+                              (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.two_wheeler,
+                              color: brandOrange,
+                              size: 65,
+                            );
+                          },
+                        )
+                            : const Icon(
+                          Icons.two_wheeler,
+                          color: brandOrange,
+                          size: 65,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$currency $price',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      available ? 'In stock' : 'Sold out',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: available
+                            ? Colors.green.shade700
+                            : Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+class _BrandSection extends StatelessWidget {
+  const _BrandSection();
+
+  static const brands = ['BAJAJ', 'BMW', 'HONDA', 'KTM', 'RE'];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 75,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        scrollDirection: Axis.horizontal,
+        itemCount: brands.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          return Container(
+            width: 100,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+            ),
+            child: Text(
+              brands[index],
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TrustSection extends StatelessWidget {
+  const _TrustSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Row(
+        children: [
+          Expanded(
+            child: _TrustItem(
+              icon: Icons.verified_outlined,
+              title: 'GENUINE',
+              subtitle: 'Quality parts',
+            ),
+          ),
+          Expanded(
+            child: _TrustItem(
+              icon: Icons.local_shipping_outlined,
+              title: 'FAST',
+              subtitle: 'Delivery',
+            ),
+          ),
+          Expanded(
+            child: _TrustItem(
+              icon: Icons.assignment_return_outlined,
+              title: 'EASY',
+              subtitle: 'Returns',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrustItem extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _TrustItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Icon(icon, color: brandOrange, size: 25),
+        const SizedBox(height: 6),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Text(
+          subtitle,
+          style: const TextStyle(fontSize: 10),
+        ),
+      ],
+    );
+  }
+}
+
+class _BottomNavigation extends StatelessWidget {
+  const _BottomNavigation();
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationBar(
+      selectedIndex: 0,
+      backgroundColor: Colors.white,
+      indicatorColor: const Color(0xFFFFE5DA),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home, color: brandOrange),
+          label: 'Home',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.category_outlined),
+          label: 'Categories',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.favorite_border),
+          label: 'Wishlist',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          label: 'Account',
+        ),
+      ],
+    );
+  }
+}
+
+// ===== FILE: C:\Flutter Projects\throttlex_india_new\lib\services\shopify_service.dart =====
+
+
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ShopifyService {
+  static const String _storeDomain =
+      'throttlex-india.myshopify.com';
+
+  // Yahan apna Storefront API access token configure karein.
+  static const String _storefrontAccessToken =
+      'cc1354963b8437dfbf5ddf7c7259a01a';
+
+  static const String _apiVersion = '2026-10';
+
+  static Uri get _endpoint =>
+      Uri.parse(
+        'https://$_storeDomain/api/$_apiVersion/graphql.json',
+      );
+
+  static Future<Map<String, dynamic>> _request(String query, {
+    Map<String, dynamic> variables = const {},
+  }) async {
+    final response = await http.post(
+      _endpoint,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Storefront-Access-Token':
+        _storefrontAccessToken,
+      },
+      body: jsonEncode({
+        'query': query,
+        'variables': variables,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Shopify API error: ${response.statusCode} '
+            '${response.body}',
+      );
+    }
+
+    final result =
+    jsonDecode(response.body) as Map<String, dynamic>;
+
+    if (result['errors'] != null) {
+      throw Exception(
+        'Shopify GraphQL error: ${result['errors']}',
+      );
+    }
+
+    return result['data'] as Map<String, dynamic>;
+  }
+
+  static Future<List<Map<String, dynamic>>> getProducts({
+    int first = 10,
+  }) async {
+    const query = r'''
+      query GetProducts($first: Int!) {
+        products(first: $first) {
+          nodes {
+            id
+            title
+            handle
+            description
+            availableForSale
+            featuredImage {
+              url
+              altText
+            }
+            priceRange {
+              minVariantPrice {
+                amount
+                currencyCode
+              }
+            }
+          }
+        }
+      }
+    ''';
+
+    final data = await _request(
+      query,
+      variables: {'first': first},
+    );
+
+    return List<Map<String, dynamic>>.from(
+      data['products']['nodes'],
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> getCollections({
+    int pageSize = 100,
+  }) async {
+    const query = r'''
+    query GetCollections($first: Int!, $after: String) {
+      collections(first: $first, after: $after) {
+        nodes {
+          id
+          title
+          handle
+          description
+          image {
+            url
+            altText
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  ''';
+
+    final List<Map<String, dynamic>> allCollections = [];
+    String? cursor;
+    bool hasNextPage = true;
+
+    while (hasNextPage) {
+      final data = await _request(
+        query,
+        variables: {
+          'first': pageSize,
+          'after': cursor,
+        },
+      );
+
+      final result =
+      data['collections'] as Map<String, dynamic>;
+
+      final nodes = List<Map<String, dynamic>>.from(
+        result['nodes'] as List,
+      );
+
+      allCollections.addAll(nodes);
+
+      final pageInfo =
+      result['pageInfo'] as Map<String, dynamic>;
+
+      hasNextPage = pageInfo['hasNextPage'] == true;
+      cursor = pageInfo['endCursor']?.toString();
+
+      if (hasNextPage && cursor == null) {
+        throw Exception('Collections pagination cursor missing');
+      }
+    }
+
+    return allCollections;
+  }
+
+
+  static Future<List<Map<String, dynamic>>> getCollectionProducts({
+    required String handle,
+    int first = 20,
+  }) async {
+    const query = r'''
+    query GetCollectionProducts(
+      $handle: String!,
+      $first: Int!
+    ) {
+      collection(handle: $handle) {
+        products(first: $first) {
+          nodes {
+            id
+            title
+            handle
+            availableForSale
+            featuredImage {
+              url
+              altText
+            }
+            priceRange {
+              minVariantPrice {
+                amount
+                currencyCode
+              }
+            }
+          }
+        }
+      }
+    }
+  ''';
+
+    final data = await _request(
+      query,
+      variables: {
+        'handle': handle,
+        'first': first,
+      },
+    );
+
+    final collection = data['collection'];
+
+    if (collection == null) {
+      return [];
+    }
+
+    return List<Map<String, dynamic>>.from(
+      collection['products']['nodes'],
+    );
+  }
+
+}
