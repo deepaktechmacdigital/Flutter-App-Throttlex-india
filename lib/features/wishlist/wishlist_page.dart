@@ -47,7 +47,7 @@ class _WishlistPageState extends State<WishlistPage> {
                       ),
                       SizedBox(height: 12),
                       Text(
-                        'Aapki Wishlist abhi khaali hai',
+                        'Your wishlist is currently empty.',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,

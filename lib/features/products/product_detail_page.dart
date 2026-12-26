@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/shopify_service.dart';
+import '../auth/auth_manager.dart';
 import '../cart/cart_manager.dart';
 import '../cart/cart_page.dart';
 import '../collections/collection_page.dart';
@@ -8,6 +9,38 @@ import '../wishlist/wishlist_manager.dart';
 
 const Color _brandOrange = Color(0xFFFF4D00);
 const Color _brandBlack = Color(0xFF111111);
+
+class _RecentlyViewedStore {
+  static final List<JsonMap> _items = [];
+
+  static void record(JsonMap product) {
+    final id = product['id']?.toString() ?? '';
+    final handle = product['handle']?.toString() ?? '';
+    if (id.isEmpty && handle.isEmpty) return;
+
+    _items.removeWhere((item) {
+      final itemId = item['id']?.toString() ?? '';
+      final itemHandle = item['handle']?.toString() ?? '';
+      return (id.isNotEmpty && itemId == id) ||
+          (handle.isNotEmpty && itemHandle == handle);
+    });
+
+    _items.insert(0, Map<String, dynamic>.from(product));
+    if (_items.length > 12) {
+      _items.removeRange(12, _items.length);
+    }
+  }
+
+  static JsonList itemsExcluding(String currentId, String currentHandle) {
+    return _items.where((item) {
+      final itemId = item['id']?.toString() ?? '';
+      final itemHandle = item['handle']?.toString() ?? '';
+      final sameId = currentId.isNotEmpty && itemId == currentId;
+      final sameHandle = currentHandle.isNotEmpty && itemHandle == currentHandle;
+      return !sameId && !sameHandle;
+    }).toList();
+  }
+}
 
 class ProductDetailPage extends StatefulWidget {
   final JsonMap product;
@@ -22,9 +55,13 @@ class ProductDetailPage extends StatefulWidget {
 }
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
+  static const MethodChannel _checkoutChannel =
+  MethodChannel('shopify_checkout_sheet');
+
   late JsonMap _product;
   bool _isLoadingFullDetails = false;
   bool _isAddingToCart = false;
+  bool _isBuyingNow = false;
 
   List<String> _galleryImages = [];
   int _selectedImageIndex = 0;
@@ -34,7 +71,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   final Map<String, String> _selectedOptions = {};
 
   int _quantity = 1;
-  int _selectedDetailTab = 0; // 0: Description, 1: How to Use, 2: Delivery, 3: FAQs
+
+  final Map<String, bool> _expandedSections = {
+    'DESCRIPTION': true,
+    'HOW TO USE IT': false,
+    'DELIVERY INFO': false,
+    'FAQS': false,
+  };
 
   JsonList _relatedProducts = [];
   JsonList _topCollections = [];
@@ -43,6 +86,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   void initState() {
     super.initState();
     _product = Map<String, dynamic>.from(widget.product);
+    _RecentlyViewedStore.record(_product);
     _extractProductData(_product);
     _fetchFullProductDetails();
     _loadExtras();
@@ -56,7 +100,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   void _extractProductData(JsonMap data) {
-    // 1. Gallery Images
     final imgs = <String>[];
     final featured = data['featuredImage']?['url']?.toString();
     if (featured != null && featured.isNotEmpty) {
@@ -66,9 +109,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final edges = data['images']?['edges'];
     if (edges is List) {
       for (final edge in edges) {
-        final url = edge['node']?['url']?.toString();
-        if (url != null && url.isNotEmpty && !imgs.contains(url)) {
-          imgs.add(url);
+        if (edge is Map) {
+          final url = edge['node']?['url']?.toString();
+          if (url != null && url.isNotEmpty && !imgs.contains(url)) {
+            imgs.add(url);
+          }
         }
       }
     }
@@ -77,7 +122,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       _selectedImageIndex = 0;
     }
 
-    // 2. Options
     final rawOptions = data['options'];
     if (rawOptions is List) {
       _options = rawOptions
@@ -93,7 +137,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       }).toList();
     }
 
-    // 3. Variants
     final rawVariants = data['variants']?['edges'];
     if (rawVariants is List) {
       _variants = rawVariants
@@ -103,7 +146,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           .toList();
     }
 
-    // Default selected options (first available variant ya pehla variant)
     if (_variants.isNotEmpty && _selectedOptions.isEmpty) {
       final initialVariant = _variants.firstWhere(
             (v) => v['availableForSale'] == true,
@@ -112,10 +154,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       final selOpts = initialVariant['selectedOptions'];
       if (selOpts is List) {
         for (final opt in selOpts) {
-          final name = opt['name']?.toString() ?? '';
-          final value = opt['value']?.toString() ?? '';
-          if (name.isNotEmpty && value.isNotEmpty) {
-            _selectedOptions[name] = value;
+          if (opt is Map) {
+            final name = opt['name']?.toString() ?? '';
+            final value = opt['value']?.toString() ?? '';
+            if (name.isNotEmpty && value.isNotEmpty) {
+              _selectedOptions[name] = value;
+            }
           }
         }
       }
@@ -147,6 +191,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       }
       setState(() {
         _product = {..._product, ...fullData};
+        _RecentlyViewedStore.record(_product);
         _extractProductData(_product);
         _isLoadingFullDetails = false;
       });
@@ -183,12 +228,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       if (selOpts is! List) continue;
       bool matchesAll = true;
       for (final opt in selOpts) {
-        final name = opt['name']?.toString() ?? '';
-        final value = opt['value']?.toString() ?? '';
-        if (_selectedOptions[name] != null &&
-            _selectedOptions[name] != value) {
-          matchesAll = false;
-          break;
+        if (opt is Map) {
+          final name = opt['name']?.toString() ?? '';
+          final value = opt['value']?.toString() ?? '';
+          if (_selectedOptions[name] != null &&
+              _selectedOptions[name] != value) {
+            matchesAll = false;
+            break;
+          }
         }
       }
       if (matchesAll) return variant;
@@ -246,7 +293,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       final selOpts = v['selectedOptions'];
       if (selOpts is List) {
         final hasVal = selOpts.any(
-              (o) => o['name'] == optionName && o['value'] == value,
+              (o) => o is Map && o['name'] == optionName && o['value'] == value,
         );
         if (hasVal) {
           final url = v['image']?['url']?.toString();
@@ -257,11 +304,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     return null;
   }
 
-  Future<void> _handleAddToCart() async {
-    if (!_isAvailable || _isAddingToCart) return;
-
-    setState(() => _isAddingToCart = true);
-
+  Map<String, dynamic> _buildPayloadWithVariant() {
     final variant = _activeVariant;
     final payload = Map<String, dynamic>.from(_product);
     if (variant != null) {
@@ -275,7 +318,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         payload['featuredImage'] = variant['image'];
       }
     }
+    return payload;
+  }
 
+  Future<void> _handleAddToCart() async {
+    if (!_isAvailable || _isAddingToCart) return;
+
+    setState(() => _isAddingToCart = true);
+
+    final payload = _buildPayloadWithVariant();
     for (int i = 0; i < _quantity; i++) {
       CartManager.instance.addProduct(payload);
     }
@@ -289,6 +340,96 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       context,
       MaterialPageRoute(builder: (_) => const CartPage()),
     );
+  }
+
+  Future<void> _handleBuyNow() async {
+    if (!_isAvailable || _isBuyingNow) return;
+
+    setState(() => _isBuyingNow = true);
+
+    final variantId = _activeVariant?['id']?.toString() ??
+        _product['variantId']?.toString() ??
+        '';
+
+    _checkoutChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onComplete') {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Order placed successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else if (call.method == 'onFail') {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Checkout error: ${call.arguments ?? "Failed"}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    });
+
+    try {
+      if (variantId.isEmpty) {
+        final payload = _buildPayloadWithVariant();
+        for (int i = 0; i < _quantity; i++) {
+          CartManager.instance.addProduct(payload);
+        }
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CartPage()),
+        );
+        return;
+      }
+
+      final lines = [
+    <String, dynamic>{
+    'merchandiseId': variantId,
+    'quantity': _quantity,
+    },
+    ];
+
+    final rawToken = AuthManager.instance.accessToken?.trim();
+    final String? token =
+    (rawToken != null && rawToken.isNotEmpty) ? rawToken : null;
+
+    String checkoutUrl;
+    try {
+    checkoutUrl = await ShopifyService.createCheckoutUrl(
+    lines: lines,
+    customerAccessToken: token,
+    );
+    } catch (e) {
+    final msg = e.toString().toLowerCase();
+    if (token != null && msg.contains('customer is invalid')) {
+    checkoutUrl = await ShopifyService.createCheckoutUrl(
+    lines: lines,
+    customerAccessToken: null,
+    );
+    } else {
+    rethrow;
+    }
+    }
+
+    await _checkoutChannel.invokeMethod('presentCheckout', {
+    'checkoutUrl': checkoutUrl,
+    });
+    } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+    content: Text(e.toString().replaceFirst('Exception: ', '')),
+    backgroundColor: Colors.red,
+    ),
+    );
+    } finally {
+    if (mounted) {
+    setState(() => _isBuyingNow = false);
+    }
+    }
   }
 
   void _openImageZoom(String imageUrl) {
@@ -353,7 +494,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             TextField(
               controller: nameCtrl,
               decoration: const InputDecoration(
-                labelText: 'Aapka Naam',
+                labelText: 'Your name',
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -388,7 +529,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Aapki request submit ho gayi hai!'),
+                      content: Text('Your request has been submitted!'),
                     ),
                   );
                 },
@@ -420,6 +561,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   @override
   Widget build(BuildContext context) {
     final productId = _product['id']?.toString() ?? '';
+    final productHandle = _product['handle']?.toString() ?? '';
     final title = _product['title']?.toString() ?? 'Product';
     final vendor =
     (_product['vendor']?.toString() ?? 'ThrottleX India').toUpperCase();
@@ -430,11 +572,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
     final activeImg =
     _galleryImages.isNotEmpty ? _galleryImages[_selectedImageIndex] : null;
+    final recentlyViewed =
+    _RecentlyViewedStore.itemsExcluding(productId, productHandle);
 
     return Scaffold(
       backgroundColor: Colors.white,
-
-      // ==================== PDP BODY (NO TOP HEADER) ====================
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -446,14 +588,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Main Image + Right-Side Vertical Thumbnails
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                   child: SizedBox(
                     height: 310,
                     child: Row(
                       children: [
-                        // Large Main Image
                         Expanded(
                           child: Stack(
                             children: [
@@ -580,8 +720,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                             ],
                           ),
                         ),
-
-                        // Right Vertical Thumbnail Strip
                         if (_galleryImages.length > 1) ...[
                           const SizedBox(width: 8),
                           SizedBox(
@@ -622,8 +760,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     ),
                   ),
                 ),
-
-                // 2. Vendor, Title, Rating, Price & Short Summary
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
@@ -714,14 +850,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ),
                         ),
                       ],
-
                       const SizedBox(height: 16),
-
-                      // 3. Dynamic Shopify Variants
                       for (final option in _options)
                         _buildOptionSelector(option),
-
-                      // 4. Stock Availability Indicator
                       Row(
                         children: [
                           Container(
@@ -749,10 +880,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 16),
-
-                      // 5. Quantity Stepper
                       const Text(
                         'QUANTITY',
                         style: TextStyle(
@@ -795,10 +923,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ],
                         ),
                       ),
-
                       const SizedBox(height: 16),
-
-                      // 6. Full-Width Add to Cart & Quote for Bulk Orders
                       SizedBox(
                         width: double.infinity,
                         height: 46,
@@ -835,6 +960,41 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
+                        height: 46,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _isAvailable
+                                ? _brandBlack
+                                : Colors.grey.shade400,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          onPressed: (_isAvailable && !_isBuyingNow)
+                              ? _handleBuyNow
+                              : null,
+                          child: _isBuyingNow
+                              ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                              : const Text(
+                            'Buy Now',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
                         height: 44,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
@@ -857,10 +1017,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 14),
-
-                      // 7. Tax & Free Shipping Notice Box
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -890,31 +1047,46 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ],
                         ),
                       ),
-
                       const SizedBox(height: 14),
-
-                      // 8. 3 Delivery / Trust Cards
-                      _buildTrustCard(
-                        icon: Icons.local_shipping_outlined,
-                        title: 'Fast Delivery',
-                        subtitle: 'Delivery in 3-5 days',
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF5F6F8),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                              child: _SingleLineUspItem(
+                                icon: Icons.local_shipping_outlined,
+                                title: 'Fast Delivery',
+                                subtitle: '3-5 days',
+                              ),
+                            ),
+                            _UspDivider(),
+                            Expanded(
+                              child: _SingleLineUspItem(
+                                icon: Icons.public_outlined,
+                                title: 'Pan-India',
+                                subtitle: 'Shipping',
+                              ),
+                            ),
+                            _UspDivider(),
+                            Expanded(
+                              child: _SingleLineUspItem(
+                                icon: Icons.assignment_return_outlined,
+                                title: 'Free Returns',
+                                subtitle: '15 days',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      _buildTrustCard(
-                        icon: Icons.public_outlined,
-                        title: 'Shipping',
-                        subtitle: 'Pan-India Shipping',
-                      ),
-                      const SizedBox(height: 8),
-                      _buildTrustCard(
-                        icon: Icons.assignment_return_outlined,
-                        title: 'Free Returns',
-                        subtitle: 'Return within 15 days',
-                      ),
-
                       const SizedBox(height: 14),
-
-                      // 9. Enquire | Share | Ask a Question Row
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
@@ -938,7 +1110,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                               );
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Product link copy ho gaya!'),
+                                  content: Text('Product link copied!'),
                                 ),
                               );
                             },
@@ -951,16 +1123,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 18),
-
-                      // 10. 4-Tab Product Details Card
-                      _buildTabbedDetailsCard(cleanDescription),
+                      _buildDetailsStackedSections(cleanDescription),
                     ],
                   ),
                 ),
-
-                // 11. You May Also Like Carousel
                 if (_relatedProducts.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   const Center(
@@ -975,21 +1142,44 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
-                    height: 235,
+                    height: 210,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       itemCount: _relatedProducts.length,
                       separatorBuilder: (_, __) => const SizedBox(width: 12),
                       itemBuilder: (context, index) {
-                        final item = _relatedProducts[index];
-                        return _buildRelatedProductCard(item);
+                        return _buildRelatedProductCard(_relatedProducts[index]);
                       },
                     ),
                   ),
                 ],
-
-                // 12. Top Collections 2x2 Grid
+                if (recentlyViewed.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const Center(
+                    child: Text(
+                      'Recently Viewed',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: _brandBlack,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 210,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      itemCount: recentlyViewed.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (context, index) {
+                        return _buildRelatedProductCard(recentlyViewed[index]);
+                      },
+                    ),
+                  ),
+                ],
                 if (_topCollections.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   const Center(
@@ -1081,12 +1271,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           ),
         ),
       ),
-
-      // ==================== STICKY ADD TO CART + SAME APP FOOTER ====================
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Sticky Add to Cart Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: const BoxDecoration(
@@ -1143,7 +1330,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                // Compact Qty Stepper
                 Container(
                   height: 34,
                   decoration: BoxDecoration(
@@ -1216,8 +1402,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ],
             ),
           ),
-
-          // Same App Footer (NavigationBar)
           NavigationBar(
             selectedIndex: 0,
             onDestinationSelected: (_) {
@@ -1253,13 +1437,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
-  // ==================== HELPER WIDGETS ====================
-
   Widget _buildOptionSelector(JsonMap option) {
     final name = option['name']?.toString() ?? '';
-    final values = (option['values'] as List? ?? [])
-        .map((e) => e.toString())
-        .toList();
+    final values =
+    (option['values'] as List? ?? []).map((e) => e.toString()).toList();
     final selectedVal = _selectedOptions[name] ?? '';
     final isColorOption = name.toLowerCase().contains('color') ||
         name.toLowerCase().contains('colour');
@@ -1330,12 +1511,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color:
-                    isSelected ? const Color(0xFFFFF5F0) : Colors.white,
+                    color: isSelected ? const Color(0xFFFFF5F0) : Colors.white,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color:
-                      isSelected ? _brandOrange : const Color(0xFFD1D5DB),
+                      color: isSelected ? _brandOrange : const Color(0xFFD1D5DB),
                       width: isSelected ? 1.6 : 1,
                     ),
                   ),
@@ -1351,39 +1530,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 ),
               );
             }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTrustCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F6F8),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 22, color: _brandBlack),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: _brandBlack,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(fontSize: 11.5, color: Colors.black54),
           ),
         ],
       ),
@@ -1419,98 +1565,125 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
-  Widget _buildTabbedDetailsCard(String descriptionText) {
-    const tabs = ['DESCRIPTION', 'HOW TO USE IT', 'DELIVERY INFO', 'FAQS'];
+  Widget _buildDetailsStackedSections(String descriptionText) {
+    final sections = [
+    {
+    'title': 'DESCRIPTION',
+    'body': descriptionText.isNotEmpty
+    ? descriptionText
+        : 'Engineered for durability, reliable handling, and long service life across demanding outdoor and industrial environments.',
+    },
+    {
+    'title': 'HOW TO USE IT',
+    'body': '• Inspect the gear thoroughly before and after every session.\n'
+    '• Always pair with compatible EN/UIAA certified hardware.\n'
+    '• Avoid contact with sharp edges, chemicals, and extreme heat.\n'
+    '• Store in a cool, dry, ventilated bag away from direct sunlight.',
+    },
+    {
+    'title': 'DELIVERY INFO',
+    'body': '• Orders are dispatched within 24–48 business hours.\n'
+    '• Standard Pan-India delivery takes 3–5 working days.\n'
+    '• Easy 15-day return & replacement policy on unused items in original packaging.',
+    },
+    {
+    'title': 'FAQS',
+    'body': 'Q: Is this product certified for professional use?\n'
+    'A: Yes, all safety equipment meets strict industrial & climbing standards.\n\n'
+    'Q: Do you provide GST invoice and bulk discounts?\n'
+    'A: Yes, GST billing is available on all orders. Use "Quote for Bulk Orders" above for institutional pricing.',
+    },
+    ];
 
-    String tabBody;
-    switch (_selectedDetailTab) {
-      case 1:
-        tabBody =
-        '• Inspect the gear thoroughly before and after every session.\n'
-            '• Always pair with compatible EN/UIAA certified hardware.\n'
-            '• Avoid contact with sharp edges, chemicals, and extreme heat.\n'
-            '• Store in a cool, dry, ventilated bag away from direct sunlight.';
-        break;
-      case 2:
-        tabBody =
-        '• Orders are dispatched within 24–48 business hours.\n'
-            '• Standard Pan-India delivery takes 3–5 working days.\n'
-            '• Easy 15-day return & replacement policy on unused items in original packaging.';
-        break;
-      case 3:
-        tabBody =
-        'Q: Is this product certified for professional use?\n'
-            'A: Yes, all safety equipment meets strict industrial & climbing standards.\n\n'
-            'Q: Do you provide GST invoice and bulk discounts?\n'
-            'A: Yes, GST billing is available on all orders. Use "Quote for Bulk Orders" above for institutional pricing.';
-        break;
-      default:
-        tabBody = descriptionText.isNotEmpty
-            ? descriptionText
-            : 'Engineered for durability, reliable handling, and long service life across demanding outdoor and industrial environments.';
-    }
+    return Column(
+    children: [
+    for (int i = 0; i < sections.length; i++) ...[
+    Builder(
+    builder: (context) {
+    final title = sections[i]['title']!;
+    final body = sections[i]['body']!;
+    final isExpanded = _expandedSections[title] ?? false;
 
     return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: tabs.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 4.2,
-            ),
-            itemBuilder: (context, index) {
-              final active = index == _selectedDetailTab;
-              return InkWell(
-                onTap: () => setState(() => _selectedDetailTab = index),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? Colors.white : const Color(0xFFF9FAFB),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: active
-                            ? _brandOrange
-                            : const Color(0xFFE5E7EB),
-                        width: active ? 2 : 1,
-                      ),
-                      right: index.isEven
-                          ? const BorderSide(color: Color(0xFFE5E7EB))
-                          : BorderSide.none,
-                    ),
-                  ),
-                  child: Text(
-                    tabs[index],
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? _brandBlack : Colors.black54,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              tabBody,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: Color(0xFF374151),
-              ),
-            ),
-          ),
-        ],
-      ),
+    width: double.infinity,
+    decoration: BoxDecoration(
+    border: Border.all(color: const Color(0xFFE5E7EB)),
+    borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+    InkWell(
+    borderRadius: BorderRadius.vertical(
+    top: const Radius.circular(10),
+    bottom: Radius.circular(isExpanded ? 0 : 10),
+    ),
+    onTap: () {
+    setState(() {
+    _expandedSections[title] = !isExpanded;
+    });
+    },
+    child: Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(
+    horizontal: 14,
+    vertical: 12,
+    ),
+    decoration: BoxDecoration(
+    color: const Color(0xFFF9FAFB),
+    border: Border(
+    bottom: isExpanded
+    ? const BorderSide(color: Color(0xFFE5E7EB))
+        : BorderSide.none,
+    ),
+    borderRadius: BorderRadius.vertical(
+    top: const Radius.circular(10),
+    bottom: Radius.circular(isExpanded ? 0 : 10),
+    ),
+    ),
+    child: Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+    Text(
+    title,
+    style: const TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 0.5,
+    color: _brandBlack,
+    ),
+    ),
+    Icon(
+    isExpanded
+    ? Icons.keyboard_arrow_up
+        : Icons.keyboard_arrow_down,
+    color: _brandBlack,
+    size: 20,
+    ),
+    ],
+    ),
+    ),
+    ),
+    if (isExpanded)
+    Padding(
+    padding: const EdgeInsets.all(14),
+    child: Text(
+    body,
+    style: const TextStyle(
+    fontSize: 13,
+    height: 1.5,
+    color: Color(0xFF374151),
+    ),
+    ),
+    ),
+    ],
+    ),
+    );
+    },
+    ),
+    if (i < sections.length - 1) const SizedBox(height: 12),
+    ],
+    ],
     );
   }
 
@@ -1524,6 +1697,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             'INR';
     final val = double.tryParse(rawPrice) ?? 0;
     final symbol = currency == 'INR' ? '₹' : '$currency ';
+    final available = item['availableForSale'] != false;
 
     return GestureDetector(
       onTap: () {
@@ -1535,7 +1709,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         );
       },
       child: Container(
-        width: 155,
+        width: 158,
+        height: 240,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -1545,41 +1720,137 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: imgUrl != null && imgUrl.isNotEmpty
-                    ? Image.network(imgUrl, fit: BoxFit.cover)
-                    : const Icon(Icons.inventory_2_outlined, size: 40),
+            Container(
+              height: 114,
+              width: double.infinity,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F8F8),
+                borderRadius: BorderRadius.circular(8),
               ),
+              clipBehavior: Clip.antiAlias,
+              child: imgUrl != null && imgUrl.isNotEmpty
+                  ? Image.network(imgUrl, fit: BoxFit.contain)
+                  : const Icon(Icons.inventory_2_outlined, size: 40),
             ),
             const SizedBox(height: 8),
-            Text(
-              itemTitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+            SizedBox(
+              height: 34,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Text(
+                  itemTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.25,
+                    fontWeight: FontWeight.w600,
+                    color: _brandBlack,
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              '$symbol${val.toStringAsFixed(2)}',
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: _brandBlack,
-              ),
+            const Spacer(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    '$symbol${val.toStringAsFixed(2)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: _brandBlack,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: available
+                      ? () {
+                    CartManager.instance.addProduct(item);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CartPage()),
+                    );
+                  }
+                      : null,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: available ? _brandOrange : Colors.grey.shade400,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add_shopping_cart,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SingleLineUspItem extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _SingleLineUspItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: _brandOrange),
+        const SizedBox(height: 3),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: _brandBlack,
+          ),
+        ),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 10, color: Colors.black54),
+        ),
+      ],
+    );
+  }
+}
+
+class _UspDivider extends StatelessWidget {
+  const _UspDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 34,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      color: const Color(0xFFE2E5EA),
     );
   }
 }

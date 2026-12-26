@@ -10,27 +10,18 @@ enum BannerMediaType { image, video }
 class _BannerSlide {
   final String source; // URL ('https://...') ya Asset ('assets/...')
   final BannerMediaType type;
-  final String heading;
-  final String subtitle;
-  final String buttonText;
   final String handle;
   final String collectionTitle;
 
   const _BannerSlide({
     required this.source,
     required this.type,
-    this.heading = '',
-    this.subtitle = '',
-    this.buttonText = '',
     this.handle = '',
     this.collectionTitle = '',
   });
 
   bool get isNetwork =>
       source.startsWith('http://') || source.startsWith('https://');
-
-  bool get hasOverlayText =>
-      heading.isNotEmpty || subtitle.isNotEmpty || buttonText.isNotEmpty;
 }
 
 class BannerSlider extends StatefulWidget {
@@ -40,66 +31,42 @@ class BannerSlider extends StatefulWidget {
   State<BannerSlider> createState() => _BannerSliderState();
 }
 
-class _BannerSliderState extends State<BannerSlider> {
+class _BannerSliderState extends State<BannerSlider>
+    with AutomaticKeepAliveClientMixin {
+  static final Set<String> _loadedSources = <String>{};
+
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentIndex = 0;
 
-  // Har slide par apna Video/Image (URL ya Asset) aur upar ka Text set kar sakte hain.
-  // Agar kisi image banner par pehle se text bana hua ho, toh heading/subtitle khaali chhod dein.
+  @override
+  bool get wantKeepAlive => true;
+
   static const List<_BannerSlide> _customBanners = [
-    // 1. VIDEO (URL) + Reference Screenshot jaisa Text Overlay
-    // _BannerSlide(
-    //   source:
-    //   'https://cdn.shopify.com/videos/c/o/v/f9cd234928354b7bbd9751fc50ae11dd.mp4',
-    //   type: BannerMediaType.video,
-    //   heading:
-    //   'Bringing a Century of Industrial Excellence into the World of Safety Equipment',
-    //   subtitle:
-    //   'A CUTTING-EDGE, FULLY VERTICALLY INTEGRATED COMPANY, FROM YARN EXTRUSION TO THE FINAL PRODUCT.',
-    //   buttonText: 'Explore Our Products',
-    //   handle: 'rope-access',
-    //   collectionTitle: 'Rope Access',
-    // ),
     _BannerSlide(
-      source: 'https://throttlexindia.com/cdn/shop/files/banner-new-image.jpg',
+      source: 'assets/images/banner_1.png',
+      type: BannerMediaType.image,
+      handle: 'ktm-kits',
+      collectionTitle: 'KTM Kits',
+    ),
+    _BannerSlide(
+      source: 'assets/images/banner_2.png',
       type: BannerMediaType.image,
       handle: 'enfield-kits',
       collectionTitle: 'Enfield Kits',
     ),
-
-    // 2. IMAGE (URL) + Text Overlay Example (uncomment karke apna URL lagayein)
-    // _BannerSlide(
-    //   source: 'https://cdn.shopify.com/s/files/.../banner1.jpg',
-    //   type: BannerMediaType.image,
-    //   heading: 'Engineered for Extreme Heights & Rescue Operations',
-    //   subtitle: 'CERTIFIED ROPES & HARDWARE BUILT FOR MAXIMUM SAFETY.',
-    //   buttonText: 'Shop Collection',
-    //   handle: 'ice-climbing',
-    //   collectionTitle: 'Ice Climbing',
-    // ),
-
-    // 3. IMAGE (LOCAL ASSET) Example (assets/images/ mein file rakh kar uncomment karein)
-    // _BannerSlide(
-    //   source: 'assets/images/banner1.jpg',
-    //   type: BannerMediaType.image,
-    //   heading: 'Trusted Arborist & Tree Care Gear',
-    //   subtitle: 'HIGH-STRENGTH ROPES FOR PROFESSIONAL RIGGING.',
-    //   buttonText: 'Explore Now',
-    //   handle: 'arborist-tree-care',
-    //   collectionTitle: 'Arborist & Tree Care',
-    // ),
-
-    // 4. VIDEO (LOCAL ASSET) Example (assets/videos/ mein file rakh kar uncomment karein)
-    // _BannerSlide(
-    //   source: 'assets/videos/promo.mp4',
-    //   type: BannerMediaType.video,
-    //   heading: 'Built for Adventure & Caving',
-    //   subtitle: 'DURABLE PERFORMANCE IN EVERY CONDITION.',
-    //   buttonText: 'View Products',
-    //   handle: 'caving',
-    //   collectionTitle: 'Caving',
-    // ),
+    _BannerSlide(
+      source: 'assets/images/banner_3.png',
+      type: BannerMediaType.image,
+      handle: 'dominar',
+      collectionTitle: 'Dominar',
+    ),
+    _BannerSlide(
+      source: 'assets/images/banner_4.png',
+      type: BannerMediaType.image,
+      handle: 'pulsar',
+      collectionTitle: 'Pulsar',
+    ),
   ];
 
   @override
@@ -112,7 +79,7 @@ class _BannerSliderState extends State<BannerSlider> {
     _timer?.cancel();
     if (_customBanners.length <= 1) return;
 
-    _timer = Timer(const Duration(seconds: 3), () {
+    _timer = Timer(const Duration(milliseconds: 3500), () {
       if (!mounted || !_pageController.hasClients) return;
       final nextPage = (_currentIndex + 1) % _customBanners.length;
       _pageController.animateToPage(
@@ -130,9 +97,7 @@ class _BannerSliderState extends State<BannerSlider> {
       MaterialPageRoute(
         builder: (_) => CollectionPage(
           collectionHandle: slide.handle,
-          collectionTitle: slide.collectionTitle.isNotEmpty
-              ? slide.collectionTitle
-              : slide.buttonText,
+          collectionTitle: slide.collectionTitle,
         ),
       ),
     );
@@ -145,13 +110,33 @@ class _BannerSliderState extends State<BannerSlider> {
     super.dispose();
   }
 
+  void _markSourceLoaded(String source) {
+    if (_loadedSources.contains(source)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_loadedSources.contains(source)) {
+        _loadedSources.add(source);
+      }
+    });
+  }
+
   Widget _buildImageSlide(_BannerSlide slide) {
+    final bool alreadyLoaded = _loadedSources.contains(slide.source);
+
     if (slide.isNetwork) {
       return Image.network(
         slide.source,
         width: double.infinity,
         height: double.infinity,
         fit: BoxFit.cover,
+        gaplessPlayback: true,
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) {
+            _markSourceLoaded(slide.source);
+            return child;
+          }
+          if (alreadyLoaded) return child;
+          return const _BannerShimmerBox();
+        },
         errorBuilder: (_, __, ___) => const ColoredBox(
           color: Color(0xFF222222),
           child: Center(
@@ -170,6 +155,15 @@ class _BannerSliderState extends State<BannerSlider> {
       width: double.infinity,
       height: double.infinity,
       fit: BoxFit.cover,
+      gaplessPlayback: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded || frame != null) {
+          _markSourceLoaded(slide.source);
+          return child;
+        }
+        if (alreadyLoaded) return child;
+        return const _BannerShimmerBox();
+      },
       errorBuilder: (_, __, ___) => const ColoredBox(
         color: Color(0xFF222222),
         child: Center(
@@ -183,100 +177,9 @@ class _BannerSliderState extends State<BannerSlider> {
     );
   }
 
-  Widget _buildTextOverlay(_BannerSlide slide) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0x4D000000),
-            Color(0x66000000),
-            Color(0x80000000),
-          ],
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (slide.heading.isNotEmpty)
-            Text(
-              slide.heading,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15.5,
-                height: 1.22,
-                fontWeight: FontWeight.w800,
-                shadows: [
-                  Shadow(
-                    color: Color(0x99000000),
-                    blurRadius: 6,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
-            ),
-          if (slide.subtitle.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0x73000000),
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: Text(
-                slide.subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8.8,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.7,
-                ),
-              ),
-            ),
-          ],
-          if (slide.buttonText.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            GestureDetector(
-              onTap: () => _openSlideTarget(slide),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0x26000000),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: Colors.white, width: 1.1),
-                ),
-                child: Text(
-                  slide.buttonText,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_customBanners.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -285,8 +188,8 @@ class _BannerSliderState extends State<BannerSlider> {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
       child: Column(
         children: [
-          SizedBox(
-            height: 220,
+          AspectRatio(
+            aspectRatio: 16 / 9,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: PageView.builder(
@@ -298,19 +201,18 @@ class _BannerSliderState extends State<BannerSlider> {
                 },
                 itemBuilder: (context, index) {
                   final slide = _customBanners[index];
-                  return GestureDetector(
-                    onTap: () => _openSlideTarget(slide),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        slide.type == BannerMediaType.video
-                            ? _BannerVideoSlide(
-                          source: slide.source,
-                          isNetwork: slide.isNetwork,
-                        )
-                            : _buildImageSlide(slide),
-                        if (slide.hasOverlayText) _buildTextOverlay(slide),
-                      ],
+                  return _KeepAliveBannerSlide(
+                    key: ValueKey('banner_slide_${slide.source}'),
+                    child: GestureDetector(
+                      onTap: () => _openSlideTarget(slide),
+                      child: slide.type == BannerMediaType.video
+                          ? _BannerVideoSlide(
+                        source: slide.source,
+                        isNetwork: slide.isNetwork,
+                        onInitialized: () => _markSourceLoaded(slide.source),
+                        alreadyLoaded: _loadedSources.contains(slide.source),
+                      )
+                          : _buildImageSlide(slide),
                     ),
                   );
                 },
@@ -342,24 +244,99 @@ class _BannerSliderState extends State<BannerSlider> {
   }
 }
 
+class _KeepAliveBannerSlide extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveBannerSlide({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  State<_KeepAliveBannerSlide> createState() => _KeepAliveBannerSlideState();
+}
+
+class _KeepAliveBannerSlideState extends State<_KeepAliveBannerSlide>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+class _BannerShimmerBox extends StatefulWidget {
+  const _BannerShimmerBox();
+
+  @override
+  State<_BannerShimmerBox> createState() => _BannerShimmerBoxState();
+}
+
+class _BannerShimmerBoxState extends State<_BannerShimmerBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..repeat(reverse: true);
+    _opacity = Tween<double>(begin: 0.45, end: 0.95).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: Container(
+        width: double.infinity,
+        height: double.infinity,
+        color: const Color(0xFFE5E7EB),
+      ),
+    );
+  }
+}
+
 class _BannerVideoSlide extends StatefulWidget {
   final String source;
   final bool isNetwork;
+  final bool alreadyLoaded;
+  final VoidCallback? onInitialized;
 
   const _BannerVideoSlide({
     required this.source,
     required this.isNetwork,
+    this.alreadyLoaded = false,
+    this.onInitialized,
   });
 
   @override
   State<_BannerVideoSlide> createState() => _BannerVideoSlideState();
 }
 
-class _BannerVideoSlideState extends State<_BannerVideoSlide> {
+class _BannerVideoSlideState extends State<_BannerVideoSlide>
+    with AutomaticKeepAliveClientMixin {
   late VideoPlayerController _controller;
   bool _isInitialized = false;
   bool _hasError = false;
   bool _isMuted = true;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -380,6 +357,7 @@ class _BannerVideoSlideState extends State<_BannerVideoSlide> {
 
       if (!mounted) return;
       setState(() => _isInitialized = true);
+      widget.onInitialized?.call();
     } catch (_) {
       if (!mounted) return;
       setState(() => _hasError = true);
@@ -404,6 +382,7 @@ class _BannerVideoSlideState extends State<_BannerVideoSlide> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_hasError) {
       return const ColoredBox(
         color: Color(0xFF1F1F1F),
@@ -418,12 +397,10 @@ class _BannerVideoSlideState extends State<_BannerVideoSlide> {
     }
 
     if (!_isInitialized) {
-      return const ColoredBox(
-        color: Color(0xFF111111),
-        child: Center(
-          child: CircularProgressIndicator(color: _brandOrange),
-        ),
-      );
+      if (widget.alreadyLoaded) {
+        return const ColoredBox(color: Color(0xFF111111));
+      }
+      return const _BannerShimmerBox();
     }
 
     final size = _controller.value.size;

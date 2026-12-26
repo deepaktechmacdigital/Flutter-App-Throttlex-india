@@ -189,7 +189,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
-                'Abhi tak koi order nahi mila.',
+                'No order has been received yet.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.black54),
               ),

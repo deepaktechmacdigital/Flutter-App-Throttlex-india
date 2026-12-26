@@ -6,8 +6,10 @@ import '../collections/collection_page.dart';
 import '../products/product_detail_page.dart';
 import 'cart_manager.dart';
 
-const Color _brandOrange = Color(0xFFFF5A1F);
-const Color _brandNavy = Color(0xFF0C3C78);
+const Color _brandOrange = Color(0xFFFF4D00);
+const Color _brandBlack = Color(0xFF111111);
+const Color _surfaceBg = Color(0xFFF6F7F9);
+const Color _borderLight = Color(0xFFE6E8EC);
 
 class CartPage extends StatefulWidget {
   const CartPage({super.key});
@@ -20,8 +22,9 @@ class _CartPageState extends State<CartPage> {
   static const MethodChannel _checkoutChannel =
   MethodChannel('shopify_checkout_sheet');
 
-  // Apni store ke hisaab se Free Shipping limit yahan change kar sakte hain
-  static const double _freeShippingThreshold = 5000.0;
+  static const double _freeShippingThreshold = 1000.0;
+  static const double _tier10OffThreshold = 5000.0;
+  static const double _tier20OffThreshold = 10000.0;
 
   bool _isCheckingOut = false;
   JsonList _upsellProducts = [];
@@ -49,6 +52,12 @@ class _CartPageState extends State<CartPage> {
     ]);
   }
 
+  double _discountRateForTotal(double total) {
+    if (total >= _tier20OffThreshold) return 0.20;
+    if (total >= _tier10OffThreshold) return 0.10;
+    return 0.0;
+  }
+
   Future<void> _startCheckout() async {
     final cart = CartManager.instance;
     if (cart.items.isEmpty) return;
@@ -61,7 +70,7 @@ class _CartPageState extends State<CartPage> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Order successfully place ho gaya!'),
+            content: Text('Order placed successfully!'),
             backgroundColor: Colors.green,
           ),
         );
@@ -84,10 +93,27 @@ class _CartPageState extends State<CartPage> {
         };
       }).toList();
 
-      final checkoutUrl = await ShopifyService.createCheckoutUrl(
-        lines: lines,
-        customerAccessToken: AuthManager.instance.accessToken,
-      );
+      final rawToken = AuthManager.instance.accessToken?.trim();
+      final String? token =
+      (rawToken != null && rawToken.isNotEmpty) ? rawToken : null;
+
+      String checkoutUrl;
+      try {
+        checkoutUrl = await ShopifyService.createCheckoutUrl(
+          lines: lines,
+          customerAccessToken: token,
+        );
+      } catch (e) {
+        final msg = e.toString().toLowerCase();
+        if (token != null && msg.contains('customer is invalid')) {
+          checkoutUrl = await ShopifyService.createCheckoutUrl(
+            lines: lines,
+            customerAccessToken: null,
+          );
+        } else {
+          rethrow;
+        }
+      }
 
       await _checkoutChannel.invokeMethod('presentCheckout', {
         'checkoutUrl': checkoutUrl,
@@ -166,16 +192,22 @@ class _CartPageState extends State<CartPage> {
     final cart = CartManager.instance;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _surfaceBg,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
           listenable: cart,
           builder: (context, _) {
+            final subtotal = cart.totalAmount;
+            final discountRate = _discountRateForTotal(subtotal);
+            final discountAmount = subtotal * discountRate;
+            final finalSubtotal =
+            (subtotal - discountAmount).clamp(0.0, subtotal);
+
             return Column(
               children: [
-                // ==================== TOP DRAWER HEADER ====================
-                Padding(
+                Container(
+                  color: Colors.white,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -184,8 +216,8 @@ class _CartPageState extends State<CartPage> {
                         'Your Cart',
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF111827),
+                          fontWeight: FontWeight.w800,
+                          color: _brandBlack,
                         ),
                       ),
                       InkWell(
@@ -195,7 +227,7 @@ class _CartPageState extends State<CartPage> {
                           width: 34,
                           height: 34,
                           decoration: const BoxDecoration(
-                            color: _brandNavy,
+                            color: _brandBlack,
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
@@ -208,12 +240,8 @@ class _CartPageState extends State<CartPage> {
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xFFE5E7EB)),
-
-                // ==================== FREE SHIPPING THRESHOLD BAR ====================
+                const Divider(height: 1, color: _borderLight),
                 if (cart.items.isNotEmpty) _buildShippingThresholdBar(cart),
-
-                // ==================== SCROLLABLE CONTENT ====================
                 Expanded(
                   child: RefreshIndicator(
                     color: _brandOrange,
@@ -224,27 +252,24 @@ class _CartPageState extends State<CartPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
                       children: [
-                        // Cart Items List
                         for (int i = 0; i < cart.items.length; i++) ...[
                           _buildCartItemCard(cart, cart.items[i]),
                           if (i < cart.items.length - 1)
                             const SizedBox(height: 12),
                         ],
-
-                        // You May Also Like Section
                         if (_upsellProducts.isNotEmpty) ...[
                           const SizedBox(height: 22),
                           const Text(
                             'You May Also Like',
                             style: TextStyle(
                               fontSize: 18,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF111827),
+                              fontWeight: FontWeight.w800,
+                              color: _brandBlack,
                             ),
                           ),
                           const SizedBox(height: 12),
                           SizedBox(
-                            height: 225,
+                            height: 216,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _upsellProducts.length,
@@ -259,76 +284,15 @@ class _CartPageState extends State<CartPage> {
                             ),
                           ),
                         ],
-
-                        const SizedBox(height: 18),
-
-                        // Currency / GST Info Callout Box
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: const Color(0xFFF3B389),
-                              style: BorderStyle.solid,
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(top: 1),
-                                child: Icon(
-                                  Icons.info,
-                                  size: 18,
-                                  color: _brandNavy,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: RichText(
-                                  text: TextSpan(
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      height: 1.4,
-                                      color: Color(0xFF374151),
-                                    ),
-                                    children: [
-                                      const TextSpan(
-                                        text:
-                                        'Prices are shown in your local currency for reference. The final transaction will be processed in ',
-                                      ),
-                                      TextSpan(
-                                        text: cart.currency == 'INR'
-                                            ? '₹'
-                                            : cart.currency,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF111827),
-                                        ),
-                                      ),
-                                      const TextSpan(
-                                        text:
-                                        ' at checkout (inclusive of applicable taxes).',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 ),
-
-                // ==================== STICKY SUBTOTAL + CHECK OUT FOOTER ====================
                 if (cart.items.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                     decoration: const BoxDecoration(
-                      color: _brandNavy,
+                      color: _brandBlack,
                       boxShadow: [
                         BoxShadow(
                           color: Color(0x1F000000),
@@ -345,21 +309,63 @@ class _CartPageState extends State<CartPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'Subtotal',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white,
-                                ),
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Subtotal',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  if (discountRate > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _brandOrange,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '${(discountRate * 100).toInt()}% OFF',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              Text(
-                                _formatMoney(cart.currency, cart.totalAmount),
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
+                              Row(
+                                children: [
+                                  if (discountRate > 0) ...[
+                                    Text(
+                                      _formatMoney(cart.currency, subtotal),
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white60,
+                                        decoration: TextDecoration.lineThrough,
+                                        decorationColor: Colors.white60,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Text(
+                                    _formatMoney(cart.currency, finalSubtotal),
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -371,7 +377,7 @@ class _CartPageState extends State<CartPage> {
                               style: FilledButton.styleFrom(
                                 backgroundColor: _brandOrange,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               onPressed: _isCheckingOut ? null : _startCheckout,
@@ -408,84 +414,278 @@ class _CartPageState extends State<CartPage> {
 
   Widget _buildShippingThresholdBar(CartManager cart) {
     final double total = cart.totalAmount;
-    final double remaining =
-    (_freeShippingThreshold - total).clamp(0.0, _freeShippingThreshold);
-    final double progress = (total / _freeShippingThreshold).clamp(0.0, 1.0);
-    final bool unlocked = remaining <= 0;
+    final bool freeShippingUnlocked = total >= _freeShippingThreshold;
+    final bool off10Unlocked = total >= _tier10OffThreshold;
+    final bool off20Unlocked = total >= _tier20OffThreshold;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      decoration: BoxDecoration(
-        color: unlocked ? const Color(0xFFECFDF5) : const Color(0xFFFFF7ED),
-        border: const Border(
-          bottom: BorderSide(color: Color(0xFFE5E7EB)),
+    Widget messageWidget;
+    if (off20Unlocked) {
+      messageWidget = const Text.rich(
+        TextSpan(
+          style: TextStyle(fontSize: 12.5, color: _brandBlack, height: 1.35),
+          children: [
+            TextSpan(text: '🎉 '),
+            TextSpan(
+              text: 'Congrats! ',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            TextSpan(text: 'You unlocked '),
+            TextSpan(
+              text: 'Free Shipping + 20% OFF!',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                unlocked
-                    ? Icons.check_circle_rounded
-                    : Icons.local_shipping_outlined,
-                size: 18,
-                color: unlocked ? const Color(0xFF16A34A) : _brandOrange,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: unlocked
-                    ? const Text(
-                  'Congrats! You\'ve unlocked FREE Shipping!',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF15803D),
-                  ),
-                )
-                    : RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF374151),
-                    ),
-                    children: [
-                      const TextSpan(text: 'Add '),
-                      TextSpan(
-                        text: _formatMoney(cart.currency, remaining),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: _brandOrange,
-                        ),
-                      ),
-                      const TextSpan(text: ' more for '),
-                      const TextSpan(
-                        text: 'FREE Shipping',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+        textAlign: TextAlign.center,
+      );
+    } else if (off10Unlocked) {
+      final rem =
+      (_tier20OffThreshold - total).clamp(0.0, _tier20OffThreshold);
+      messageWidget = Text.rich(
+        TextSpan(
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: _brandBlack,
+            height: 1.35,
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              backgroundColor: const Color(0xFFE5E7EB),
-              valueColor: AlwaysStoppedAnimation<Color>(
-                unlocked ? const Color(0xFF16A34A) : _brandOrange,
+          children: [
+            const TextSpan(text: '🎉 '),
+            const TextSpan(
+              text: 'Free Shipping + 10% OFF ',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const TextSpan(text: 'unlocked! Add '),
+            TextSpan(
+              text: _formatMoney(cart.currency, rem),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: _brandOrange,
               ),
             ),
+            const TextSpan(text: ' more for '),
+            const TextSpan(
+              text: '20% OFF',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+        textAlign: TextAlign.center,
+      );
+    } else if (freeShippingUnlocked) {
+      final rem =
+      (_tier10OffThreshold - total).clamp(0.0, _tier10OffThreshold);
+      messageWidget = Text.rich(
+        TextSpan(
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: _brandBlack,
+            height: 1.35,
           ),
+          children: [
+            const TextSpan(text: '🎉 '),
+            const TextSpan(
+              text: 'Free Shipping ',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const TextSpan(text: 'unlocked! Add '),
+            TextSpan(
+              text: _formatMoney(cart.currency, rem),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: _brandOrange,
+              ),
+            ),
+            const TextSpan(text: ' more for '),
+            const TextSpan(
+              text: '10% OFF',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+        textAlign: TextAlign.center,
+      );
+    } else {
+      final rem = (_freeShippingThreshold - total)
+          .clamp(0.0, _freeShippingThreshold);
+      messageWidget = Text.rich(
+        TextSpan(
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: _brandBlack,
+            height: 1.35,
+          ),
+          children: [
+            const TextSpan(text: 'Add '),
+            TextSpan(
+              text: _formatMoney(cart.currency, rem),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: _brandOrange,
+              ),
+            ),
+            const TextSpan(text: ' more to unlock '),
+            const TextSpan(
+              text: 'Free Shipping',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+        textAlign: TextAlign.center,
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderLight),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x07000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const double nodeSize = 26;
+              const double radius = nodeSize / 2;
+              final double fullWidth = constraints.maxWidth;
+
+              final double x1 = fullWidth * 0.22;
+              final double x3 = fullWidth - radius;
+              final double x2 = (x1 + x3) / 2;
+
+              double fillX = 0;
+              if (total <= 0) {
+                fillX = 0;
+              } else if (total < _freeShippingThreshold) {
+                fillX = (total / _freeShippingThreshold) * x1;
+              } else if (total < _tier10OffThreshold) {
+                fillX = x1 +
+                    ((total - _freeShippingThreshold) /
+                        (_tier10OffThreshold - _freeShippingThreshold)) *
+                        (x2 - x1);
+              } else if (total < _tier20OffThreshold) {
+                fillX = x2 +
+                    ((total - _tier10OffThreshold) /
+                        (_tier20OffThreshold - _tier10OffThreshold)) *
+                        (x3 - x2);
+              } else {
+                fillX = x3;
+              }
+
+              Widget labelAt(double centerX, String text, {required bool bold}) {
+                const double boxW = 92;
+                final double left =
+                (centerX - boxW / 2).clamp(0.0, fullWidth - boxW);
+                return Positioned(
+                  left: left,
+                  width: boxW,
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: bold ? 12 : 11,
+                      height: 1.2,
+                      fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+                      color: _brandBlack,
+                    ),
+                  ),
+                );
+              }
+
+              return Column(
+                children: [
+                  SizedBox(
+                    height: 18,
+                    child: Stack(
+                      children: [
+                        labelAt(x1, '₹1,000+', bold: true),
+                        labelAt(x2, '₹5,000+', bold: true),
+                        labelAt(x3, '₹10,000+', bold: true),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: nodeSize,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Positioned(
+                          left: 0,
+                          width: x3,
+                          child: Container(
+                            height: 3.5,
+                            decoration: BoxDecoration(
+                              color: _borderLight,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 250),
+                            width: fillX.clamp(0.0, x3),
+                            height: 3.5,
+                            decoration: BoxDecoration(
+                              color: _brandOrange,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: x1 - radius,
+                          child: _ThresholdCheckNode(
+                            unlocked: freeShippingUnlocked,
+                            size: nodeSize,
+                          ),
+                        ),
+                        Positioned(
+                          left: x2 - radius,
+                          child: _ThresholdCheckNode(
+                            unlocked: off10Unlocked,
+                            size: nodeSize,
+                          ),
+                        ),
+                        Positioned(
+                          left: x3 - radius,
+                          child: _ThresholdCheckNode(
+                            unlocked: off20Unlocked,
+                            size: nodeSize,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 18,
+                    child: Stack(
+                      children: [
+                        labelAt(x1, 'Free Shipping', bold: false),
+                        labelAt(x2, '10% Off', bold: false),
+                        labelAt(x3, '20% Off', bold: false),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: _borderLight),
+          const SizedBox(height: 10),
+          messageWidget,
         ],
       ),
     );
@@ -509,7 +709,7 @@ class _CartPageState extends State<CartPage> {
                 ),
                 const SizedBox(height: 14),
                 const Text(
-                  'Aapka cart abhi khaali hai',
+                  'Your cart is currently empty',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -564,19 +764,18 @@ class _CartPageState extends State<CartPage> {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _borderLight),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Left Product Image
           Container(
             width: 84,
             height: 92,
             decoration: BoxDecoration(
-              color: const Color(0xFFF8F8F8),
-              borderRadius: BorderRadius.circular(6),
+              color: const Color(0xFFFAFAFA),
+              borderRadius: BorderRadius.circular(8),
             ),
             clipBehavior: Clip.antiAlias,
             child: item.imageUrl != null && item.imageUrl!.isNotEmpty
@@ -594,8 +793,6 @@ class _CartPageState extends State<CartPage> {
             ),
           ),
           const SizedBox(width: 12),
-
-          // Title, Variant Lines & Quantity Stepper
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -607,8 +804,8 @@ class _CartPageState extends State<CartPage> {
                   style: const TextStyle(
                     fontSize: 13.5,
                     height: 1.25,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF111827),
+                    fontWeight: FontWeight.w600,
+                    color: _brandBlack,
                   ),
                 ),
                 for (final line in variantLines) ...[
@@ -627,12 +824,11 @@ class _CartPageState extends State<CartPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Stepper (- 1 +)
                     Container(
                       height: 30,
                       decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFD1D5DB)),
-                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: _borderLight),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -644,7 +840,7 @@ class _CartPageState extends State<CartPage> {
                               child: Icon(
                                 Icons.remove,
                                 size: 15,
-                                color: Color(0xFF374151),
+                                color: _brandBlack,
                               ),
                             ),
                           ),
@@ -665,15 +861,13 @@ class _CartPageState extends State<CartPage> {
                               child: Icon(
                                 Icons.add,
                                 size: 15,
-                                color: Color(0xFF374151),
+                                color: _brandBlack,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-
-                    // Delete Trash Icon
                     InkWell(
                       onTap: () => _removeCartItem(cart, item),
                       borderRadius: BorderRadius.circular(6),
@@ -682,7 +876,7 @@ class _CartPageState extends State<CartPage> {
                         child: Icon(
                           Icons.delete_outline,
                           size: 20,
-                          color: Color(0xFF374151),
+                          color: _brandBlack,
                         ),
                       ),
                     ),
@@ -691,16 +885,13 @@ class _CartPageState extends State<CartPage> {
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
-          // Right Line Price
           Text(
             _formatMoney(item.currency.toString(), lineTotal),
             style: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF111827),
+              color: _brandBlack,
             ),
           ),
         ],
@@ -728,42 +919,48 @@ class _CartPageState extends State<CartPage> {
         );
       },
       child: Container(
-        width: 124,
+        width: 132,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _borderLight),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8F8F8),
-                  borderRadius: BorderRadius.circular(6),
+            Container(
+              height: 114,
+              width: double.infinity,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAFAFA),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: imgUrl != null && imgUrl.isNotEmpty
+                  ? Image.network(imgUrl, fit: BoxFit.contain)
+                  : const Icon(Icons.inventory_2_outlined, size: 32),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 34,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w600,
+                    color: _brandBlack,
+                  ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: imgUrl != null && imgUrl.isNotEmpty
-                    ? Image.network(imgUrl, fit: BoxFit.cover)
-                    : const Icon(Icons.inventory_2_outlined, size: 32),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                height: 1.2,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF1F2937),
-              ),
-            ),
-            const SizedBox(height: 6),
+            const Spacer(),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -774,8 +971,8 @@ class _CartPageState extends State<CartPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827),
+                      fontWeight: FontWeight.w800,
+                      color: _brandBlack,
                     ),
                   ),
                 ),
@@ -787,7 +984,7 @@ class _CartPageState extends State<CartPage> {
                     width: 28,
                     height: 28,
                     decoration: const BoxDecoration(
-                      color: _brandNavy,
+                      color: _brandOrange,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -801,6 +998,37 @@ class _CartPageState extends State<CartPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ThresholdCheckNode extends StatelessWidget {
+  final bool unlocked;
+  final double size;
+
+  const _ThresholdCheckNode({
+    required this.unlocked,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: unlocked ? _brandOrange : Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: unlocked ? _brandOrange : const Color(0xFFCBD5E1),
+          width: 2,
+        ),
+      ),
+      child: Icon(
+        Icons.check,
+        size: 15,
+        color: unlocked ? Colors.white : const Color(0xFF94A3B8),
       ),
     );
   }

@@ -6,14 +6,20 @@ import '../products/product_detail_page.dart';
 import '../wishlist/wishlist_manager.dart';
 
 const Color _brandOrange = Color(0xFFFF4D00);
+const Color _brandBlack = Color(0xFF111111);
+const Color _surfaceBg = Color(0xFFF6F7F9);
+const Color _borderLight = Color(0xFFE6E8EC);
 const Color _sliderBlue = Color(0xFF003B73);
 
 enum _SortOption {
-  featured,
-  priceLowToHigh,
-  priceHighToLow,
+  mostRelevant,
+  bestSelling,
   alphaAZ,
   alphaZA,
+  priceLowToHigh,
+  priceHighToLow,
+  dateOldToNew,
+  dateNewToOld,
 }
 
 class CollectionPage extends StatefulWidget {
@@ -40,7 +46,7 @@ class _CollectionPageState extends State<CollectionPage> {
   bool _filterOutOfStock = false;
   double _maxCollectionPrice = 10000;
   RangeValues _priceRange = const RangeValues(0, 10000);
-  _SortOption _sortOption = _SortOption.featured;
+  _SortOption _sortOption = _SortOption.mostRelevant;
 
   @override
   void initState() {
@@ -99,6 +105,43 @@ class _CollectionPageState extends State<CollectionPage> {
     return double.tryParse(raw) ?? 0;
   }
 
+  double _extractBestSellingScore(JsonMap product) {
+    final direct = product['totalSold'] ??
+        product['salesCount'] ??
+        product['bestSellingRank'];
+    if (direct != null) {
+      final parsed = double.tryParse(direct.toString());
+      if (parsed != null) return parsed;
+    }
+
+    final tags = (product['tags'] as List?)
+        ?.map((e) => e.toString().toLowerCase())
+        .toList() ??
+        const [];
+    double score = 0;
+    if (tags.any((t) => t.contains('best') || t.contains('bestseller'))) {
+      score += 100;
+    }
+    if (product['availableForSale'] == true) score += 10;
+    final compareAt = double.tryParse(
+      product['compareAtPriceRange']?['minVariantPrice']?['amount']
+          ?.toString() ??
+          '0',
+    ) ??
+        0;
+    if (compareAt > _extractPrice(product)) score += 5;
+    return score;
+  }
+
+  DateTime _extractDate(JsonMap product) {
+    final raw = product['publishedAt'] ??
+        product['createdAt'] ??
+        product['updatedAt'] ??
+        '';
+    return DateTime.tryParse(raw.toString()) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
   bool _isProductInStock(JsonMap product) {
     return product['availableForSale'] == true;
   }
@@ -119,22 +162,35 @@ class _CollectionPageState extends State<CollectionPage> {
     return count;
   }
 
+  _SortOption get _safeSortOption {
+    if (_SortOption.values.contains(_sortOption)) {
+      return _sortOption;
+    }
+    return _SortOption.mostRelevant;
+  }
+
   JsonList get _filteredAndSortedProducts {
     final list = _allProducts.where((p) {
       final inStock = _isProductInStock(p);
 
-      // Availability filter
       if (_filterInStock && !_filterOutOfStock && !inStock) return false;
       if (_filterOutOfStock && !_filterInStock && inStock) return false;
 
-      // Price filter
       final price = _extractPrice(p);
       if (price < _priceRange.start || price > _priceRange.end) return false;
 
       return true;
     }).toList();
 
-    switch (_sortOption) {
+    switch (_safeSortOption) {
+      case _SortOption.mostRelevant:
+        break;
+      case _SortOption.bestSelling:
+        list.sort(
+              (a, b) =>
+              _extractBestSellingScore(b).compareTo(_extractBestSellingScore(a)),
+        );
+        break;
       case _SortOption.priceLowToHigh:
         list.sort((a, b) => _extractPrice(a).compareTo(_extractPrice(b)));
         break;
@@ -142,16 +198,24 @@ class _CollectionPageState extends State<CollectionPage> {
         list.sort((a, b) => _extractPrice(b).compareTo(_extractPrice(a)));
         break;
       case _SortOption.alphaAZ:
-        list.sort((a, b) => (a['title']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['title']?.toString() ?? '').toLowerCase()));
+        list.sort(
+              (a, b) => (a['title']?.toString() ?? '').toLowerCase().compareTo(
+            (b['title']?.toString() ?? '').toLowerCase(),
+          ),
+        );
         break;
       case _SortOption.alphaZA:
-        list.sort((a, b) => (b['title']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((a['title']?.toString() ?? '').toLowerCase()));
+        list.sort(
+              (a, b) => (b['title']?.toString() ?? '').toLowerCase().compareTo(
+            (a['title']?.toString() ?? '').toLowerCase(),
+          ),
+        );
         break;
-      case _SortOption.featured:
+      case _SortOption.dateOldToNew:
+        list.sort((a, b) => _extractDate(a).compareTo(_extractDate(b)));
+        break;
+      case _SortOption.dateNewToOld:
+        list.sort((a, b) => _extractDate(b).compareTo(_extractDate(a)));
         break;
     }
 
@@ -160,16 +224,22 @@ class _CollectionPageState extends State<CollectionPage> {
 
   String _sortLabel(_SortOption option) {
     switch (option) {
-      case _SortOption.featured:
-        return 'Featured';
-      case _SortOption.priceLowToHigh:
-        return 'Price, low to high';
-      case _SortOption.priceHighToLow:
-        return 'Price, high to low';
+      case _SortOption.mostRelevant:
+        return 'Most relevant';
+      case _SortOption.bestSelling:
+        return 'Best selling';
       case _SortOption.alphaAZ:
         return 'Alphabetically, A-Z';
       case _SortOption.alphaZA:
         return 'Alphabetically, Z-A';
+      case _SortOption.priceLowToHigh:
+        return 'Price, low to high';
+      case _SortOption.priceHighToLow:
+        return 'Price, high to low';
+      case _SortOption.dateOldToNew:
+        return 'Date, old to new';
+      case _SortOption.dateNewToOld:
+        return 'Date, new to old';
     }
   }
 
@@ -178,6 +248,7 @@ class _CollectionPageState extends State<CollectionPage> {
       _filterInStock = false;
       _filterOutOfStock = false;
       _priceRange = RangeValues(0, _maxCollectionPrice);
+      _sortOption = _SortOption.mostRelevant;
     });
   }
 
@@ -205,7 +276,6 @@ class _CollectionPageState extends State<CollectionPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -214,6 +284,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
+                            color: _brandBlack,
                           ),
                         ),
                         IconButton(
@@ -414,9 +485,10 @@ class _CollectionPageState extends State<CollectionPage> {
   @override
   Widget build(BuildContext context) {
     final products = _filteredAndSortedProducts;
+    final currentSort = _safeSortOption;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F6F6),
+      backgroundColor: _surfaceBg,
       appBar: AppBar(
         title: Text(
           widget.collectionTitle,
@@ -479,13 +551,12 @@ class _CollectionPageState extends State<CollectionPage> {
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(
-                top: BorderSide(color: Color(0xFFEEEEEE)),
-                bottom: BorderSide(color: Color(0xFFEEEEEE)),
+                top: BorderSide(color: _borderLight),
+                bottom: BorderSide(color: _borderLight),
               ),
             ),
             child: Row(
               children: [
-                // Filter Button
                 InkWell(
                   onTap: _openFilterSheet,
                   borderRadius: BorderRadius.circular(8),
@@ -529,40 +600,46 @@ class _CollectionPageState extends State<CollectionPage> {
                     ),
                   ),
                 ),
-                const Spacer(),
-
-                // Sort By Dropdown
+                const SizedBox(width: 8),
                 const Text(
                   'Sort by: ',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     color: Colors.black54,
                   ),
                 ),
-                DropdownButtonHideUnderline(
-                  child: DropdownButton<_SortOption>(
-                    value: _sortOption,
-                    isDense: true,
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 20,
+                Expanded(
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<_SortOption>(
+                      value: currentSort,
+                      isExpanded: true,
+                      isDense: true,
+                      menuMaxHeight: 320,
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down,
+                        size: 20,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _brandBlack,
+                      ),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _sortOption = val);
+                        }
+                      },
+                      items: _SortOption.values.map((opt) {
+                        return DropdownMenuItem<_SortOption>(
+                          value: opt,
+                          child: Text(
+                            _sortLabel(opt),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
                     ),
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
-                    ),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _sortOption = val);
-                      }
-                    },
-                    items: _SortOption.values.map((opt) {
-                      return DropdownMenuItem<_SortOption>(
-                        value: opt,
-                        child: Text(_sortLabel(opt)),
-                      );
-                    }).toList(),
                   ),
                 ),
               ],
@@ -645,7 +722,7 @@ class _CollectionPageState extends State<CollectionPage> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFEEEEEE)),
+          border: Border.all(color: _borderLight),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -672,7 +749,8 @@ class _CollectionPageState extends State<CollectionPage> {
                     child: ListenableBuilder(
                       listenable: WishlistManager.instance,
                       builder: (context, _) {
-                        final isFav = WishlistManager.instance.isWishlisted(id);
+                        final isFav =
+                        WishlistManager.instance.isWishlisted(id);
                         return GestureDetector(
                           onTap: () =>
                               WishlistManager.instance.toggleWishlist(product),
@@ -735,7 +813,8 @@ class _CollectionPageState extends State<CollectionPage> {
               height: 36,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: inStock ? _brandOrange : Colors.grey.shade400,
+                  backgroundColor:
+                  inStock ? _brandOrange : Colors.grey.shade400,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),

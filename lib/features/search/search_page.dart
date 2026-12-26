@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../../services/shopify_service.dart';
 import '../cart/cart_manager.dart';
 import '../cart/cart_page.dart';
+import '../collections/collection_page.dart';
 import '../wishlist/wishlist_manager.dart';
 import '../products/product_detail_page.dart';
 
 const Color _brandOrange = Color(0xFFFF5A1F);
-const Color _mintTile = Color(0xFFEAF7F3);
+const Color _brandBlack = Color(0xFF111111);
+const Color _surfaceSoft = Color(0xFFF6F7F9);
+const Color _borderLight = Color(0xFFE6E8EC);
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -23,45 +26,79 @@ class _SearchPageState extends State<SearchPage> {
 
   JsonList _results = [];
   JsonList _showcaseProducts = [];
+  JsonList _collections = [];
   List<String> _suggestions = [];
 
   bool _isLoadingResults = false;
   bool _isLoadingSuggestions = false;
   bool _isLoadingShowcase = true;
+  bool _isLoadingCollections = true;
   bool _hasSubmittedSearch = false;
   String? _error;
 
   // Section 1: 2-Row Horizontal Top Picks Chips
   final List<String> _topPicksRow1 = [
-    'Semi-Static Rope',
-    'Arborist & Tree Care',
-    'Dynamic Rope',
-    'Rescue Gear',
+    'Chain and Sprocket Kit',
+    'Chain Maintenance',
+    'Jawa Kits',
   ];
 
   final List<String> _topPicksRow2 = [
-    'Ice Climbing',
-    'Rigging',
-    'Caving',
-    'Safety Harness',
-    'Carabiners',
+    'Chain Cleaner',
+    'Chain Lube',
+    'Hero Kits',
   ];
 
-  // Section 2: Popular searches (4x2 Grid)
+  // Section 2: Popular searches (Shopify collections with matching collection images)
   final JsonList _popularSearches = [
-    {'title': 'Semi-Static', 'query': 'Semi-Static'},
-    {'title': 'Arborist', 'query': 'Arborist'},
-    {'title': 'Dynamic', 'query': 'Dynamic'},
-    {'title': 'Ice Climbing', 'query': 'Ice'},
-    {'title': 'Rescue', 'query': 'Rescue'},
-    {'title': 'Rigging', 'query': 'Rigging'},
-    {'title': 'Caving', 'query': 'Caving'},
-    {'title': 'Accessories', 'query': 'Rope'},
+    {
+      'title': 'Enfield Kits',
+      'handle': 'enfield-kits',
+      'query': 'Enfield Kits',
+      'tint': Color(0xFFF4F5F7),
+      'accent': Color(0xFF111111),
+    },
+    {
+      'title': 'Bajaj Kits',
+      'handle': 'bajaj-kits',
+      'query': 'Bajaj Kits',
+      'tint': Color(0xFFFFF3EC),
+      'accent': Color(0xFFFF5A1F),
+    },
+    {
+      'title': 'Yamaha Kits',
+      'handle': 'yamaha-kits',
+      'query': 'Yamaha Kits',
+      'tint': Color(0xFFF1F4F9),
+      'accent': Color(0xFF1D4ED8),
+    },
+    {
+      'title': 'KTM Kits',
+      'handle': 'ktm-kits',
+      'query': 'KTM Kits',
+      'tint': Color(0xFFFFF4EB),
+      'accent': Color(0xFFEA580C),
+    },
+    {
+      'title': 'Dominar',
+      'handle': 'dominar',
+      'query': 'Dominar',
+      'tint': Color(0xFFF2F6F4),
+      'accent': Color(0xFF0F766E),
+    },
+    {
+      'title': 'Pulsar',
+      'handle': 'pulsar',
+      'query': 'Pulsar',
+      'tint': Color(0xFFF6F4FA),
+      'accent': Color(0xFF4338CA),
+    },
   ];
 
   @override
   void initState() {
     super.initState();
+    _loadCollections();
     _loadShowcaseProducts();
   }
 
@@ -71,6 +108,20 @@ class _SearchPageState extends State<SearchPage> {
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCollections() async {
+    try {
+      final cols = await ShopifyService.getCollections();
+      if (!mounted) return;
+      setState(() {
+        _collections = cols;
+        _isLoadingCollections = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingCollections = false);
+    }
   }
 
   Future<void> _loadShowcaseProducts() async {
@@ -91,6 +142,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _refresh() async {
+    await _loadCollections();
     if (_hasSubmittedSearch && _controller.text.trim().isNotEmpty) {
       await _performSearch(_controller.text, isRefresh: true);
     } else {
@@ -103,6 +155,62 @@ class _SearchPageState extends State<SearchPage> {
     final product = _showcaseProducts[index % _showcaseProducts.length];
     final url = product['featuredImage']?['url']?.toString();
     return (url != null && url.isNotEmpty) ? url : null;
+  }
+
+  JsonMap? _findMatchingCollection(String title, String handle) {
+    final normalizedHandle = handle.trim().toLowerCase();
+    final normalizedTitle = title.trim().toLowerCase();
+
+    for (final col in _collections) {
+      final colHandle = (col['handle']?.toString() ?? '').trim().toLowerCase();
+      if (normalizedHandle.isNotEmpty && colHandle == normalizedHandle) {
+        return col;
+      }
+    }
+
+    for (final col in _collections) {
+      final colTitle = (col['title']?.toString() ?? '').trim().toLowerCase();
+      if (normalizedTitle.isNotEmpty &&
+          (colTitle == normalizedTitle || colTitle.contains(normalizedTitle))) {
+        return col;
+      }
+    }
+
+    return null;
+  }
+
+  String? _collectionImageFor(String title, String handle) {
+    final matched = _findMatchingCollection(title, handle);
+    final url = matched?['image']?['url']?.toString();
+    return (url != null && url.isNotEmpty) ? url : null;
+  }
+
+  void _openCollection(String handle, String title) {
+    if (handle.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CollectionPage(
+          collectionHandle: handle,
+          collectionTitle: title,
+        ),
+      ),
+    );
+  }
+
+  void _onPopularCollectionTap(Map<String, dynamic> item) {
+    final title = item['title']?.toString() ?? '';
+    final handle = item['handle']?.toString() ?? '';
+    final query = item['query']?.toString() ?? title;
+    final matched = _findMatchingCollection(title, handle);
+    final resolvedHandle = matched?['handle']?.toString() ?? handle;
+    final resolvedTitle = matched?['title']?.toString() ?? title;
+
+    if (resolvedHandle.isNotEmpty) {
+      _openCollection(resolvedHandle, resolvedTitle);
+    } else if (query.isNotEmpty) {
+      _applyQuickSearch(query);
+    }
   }
 
   List<String> _buildLocalSuggestions(String query) {
@@ -232,7 +340,7 @@ class _SearchPageState extends State<SearchPage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Product cart mein add ho gaya'),
+        content: const Text('Product added to cart'),
         duration: const Duration(seconds: 2),
         action: SnackBarAction(
           label: 'VIEW CART',
@@ -251,10 +359,9 @@ class _SearchPageState extends State<SearchPage> {
   String _formatPrice(JsonMap product) {
     final raw =
         product['priceRange']?['minVariantPrice']?['amount']?.toString() ?? '0';
-    final currency =
-        product['priceRange']?['minVariantPrice']?['currencyCode']
-            ?.toString() ??
-            'INR';
+    final currency = product['priceRange']?['minVariantPrice']?['currencyCode']
+        ?.toString() ??
+        'INR';
     final value = double.tryParse(raw) ?? 0;
     final symbol = currency == 'INR' ? '₹' : '$currency ';
     return '$symbol${value.toStringAsFixed(2)}';
@@ -354,7 +461,7 @@ class _SearchPageState extends State<SearchPage> {
             const SizedBox(height: 180),
             Center(
               child: Text(
-                '"${_controller.text.trim()}" ke liye koi product nahi mila.',
+                '"${_controller.text.trim()}" No product found for this.',
                 style: const TextStyle(color: Colors.black54, fontSize: 15),
               ),
             ),
@@ -534,42 +641,35 @@ class _SearchPageState extends State<SearchPage> {
             ),
           ),
           const SizedBox(height: 28),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Popular searches',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1A1A1A),
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: _brandOrange,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Popular searches',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: _brandBlack,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildFourColumnImageGrid(
-              items: _popularSearches,
-              imageOffset: 0,
-              tileColor: _mintTile,
-            ),
-          ),
-          const SizedBox(height: 28),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Brand of the week',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1A1A1A),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildBrandOfTheWeekBanner(),
+            child: _buildCollectionPopularGrid(items: _popularSearches),
           ),
           const SizedBox(height: 24),
           if (_isLoadingShowcase)
@@ -641,208 +741,92 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  Widget _buildFourColumnImageGrid({
-    required JsonList items,
-    required int imageOffset,
-    required Color tileColor,
-  }) {
+  Widget _buildCollectionPopularGrid({required JsonList items}) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: items.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 10,
-        childAspectRatio: 0.72,
+        crossAxisCount: 3,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.92,
       ),
       itemBuilder: (context, index) {
         final item = items[index];
         final title = item['title']?.toString() ?? '';
-        final query = item['query']?.toString() ?? title;
-        final imgUrl = _imageAt(index + imageOffset);
+        final handle = item['handle']?.toString() ?? '';
+        final imgUrl = _collectionImageFor(title, handle);
 
-        return InkWell(
-          onTap: () => _applyQuickSearch(query),
+        return Material(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          child: Column(
-            children: [
-              Expanded(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: tileColor,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: imgUrl != null
-                      ? ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      imgUrl,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.terrain,
-                        color: Colors.teal,
-                        size: 28,
+          child: InkWell(
+            onTap: () => _onPopularCollectionTap(item),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _borderLight),
+              ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAFAFA),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: _isLoadingCollections
+                          ? const Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _brandOrange,
+                          ),
+                        ),
+                      )
+                          : imgUrl != null
+                          ? Image.network(
+                        imgUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.two_wheeler,
+                          color: _brandOrange,
+                          size: 24,
+                        ),
+                      )
+                          : const Icon(
+                        Icons.two_wheeler,
+                        color: _brandOrange,
+                        size: 24,
                       ),
                     ),
-                  )
-                      : const Icon(
-                    Icons.terrain,
-                    color: Colors.teal,
-                    size: 28,
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: _brandBlack,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF1F2937),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildBrandOfTheWeekBanner() {
-    final featuredImg = _imageAt(0);
-    return InkWell(
-      onTap: () => _applyQuickSearch('Rope'),
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        height: 175,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF6E3D7), Color(0xFFF3D5C5)],
-          ),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: 12,
-              right: 12,
-              child: Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x14000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Text(
-                  'ThrottleX India',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1A1A1A),
-                  ),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  flex: 6,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 8, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          'ThrottleX India',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1A1A1A),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Brand of the week',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF374151),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Certified Semi-Static &\nArborist Climbing Ropes',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.3,
-                            color: Color(0xFF1F2937),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _brandOrange,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'Shop Now',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 5,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 38, 12, 10),
-                    child: featuredImg != null
-                        ? Image.network(
-                      featuredImg,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.terrain,
-                        size: 64,
-                        color: Colors.black26,
-                      ),
-                    )
-                        : const Icon(
-                      Icons.terrain,
-                      size: 64,
-                      color: Colors.black26,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 

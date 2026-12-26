@@ -54,7 +54,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Text(
-                      'Categories load nahi hui.\n${snapshot.error}',
+                      'Categories did not load.\n${snapshot.error}',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -75,7 +75,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
               children: const [
                 SizedBox(height: 180),
                 Center(
-                  child: Text('Koi category nahi mili.'),
+                  child: Text('No category found.'),
                 ),
               ],
             ),

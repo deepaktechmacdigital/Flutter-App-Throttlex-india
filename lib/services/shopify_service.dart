@@ -59,13 +59,13 @@ class ShopifyService {
     );
 
     if (res.statusCode != 200) {
-      throw Exception('Customer Account API endpoint nahi mila.');
+      throw Exception('Customer account API endpoint not found.');
     }
 
     final data = jsonDecode(res.body) as JsonMap;
     final url = data['graphql_api']?.toString();
     if (url == null || url.isEmpty) {
-      throw Exception('Customer Account GraphQL URL missing hai.');
+      throw Exception('The customer account graphical URL is missing.');
     }
 
     _customerAccountGraphqlUrl = url;
@@ -109,6 +109,53 @@ class ShopifyService {
 
   static bool _isLegacyStorefrontToken(String token) {
     return RegExp(r'^[a-f0-9]{32}$').hasMatch(token.trim());
+  }
+
+  static Future<JsonList> getMenu({
+    String handle = 'main-menu',
+  }) async {
+    const query = r'''
+      query GetMenu($handle: String!) {
+        menu(handle: $handle) {
+          id
+          title
+          items {
+            id
+            title
+            type
+            url
+            items {
+              id
+              title
+              type
+              url
+              items {
+                id
+                title
+                type
+                url
+              }
+            }
+          }
+        }
+      }
+    ''';
+
+    final cleanHandle = handle.trim();
+    final data = await _request(
+      query,
+      variables: {'handle': cleanHandle},
+    );
+
+    final menu = data['menu'] as JsonMap?;
+    if (menu == null) {
+      throw Exception(
+        'Shopify par "$cleanHandle" The menu with a handle was not found.',
+      );
+    }
+
+    final items = menu['items'] as List? ?? const [];
+    return JsonList.from(items);
   }
 
   static Future<JsonList> getProducts({
@@ -268,7 +315,7 @@ class ShopifyService {
 
     if (collection == null) {
       throw Exception(
-        'Shopify par "$cleanHandle" handle wali collection nahi mili (ya Custom App channel par published nahi hai).',
+        'Shopify par "$cleanHandle" The collection with the handle was not found (or it is not published on the custom app channel).',
       );
     }
 
@@ -364,7 +411,7 @@ class ShopifyService {
 
     final tokenData = result['customerAccessToken'];
     if (tokenData == null || tokenData['accessToken'] == null) {
-      throw Exception('Email ya password galat hai.');
+      throw Exception('The email or password is incorrect.');
     }
 
     return tokenData['accessToken'].toString();
@@ -445,7 +492,7 @@ class ShopifyService {
 
       final customer = data['customer'];
       if (customer == null) {
-        throw Exception('Customer details nahi mili.');
+        throw Exception('Customer details not found.');
       }
 
       return customer as JsonMap;
@@ -470,7 +517,7 @@ class ShopifyService {
     final data = await _customerAccountRequest(accessToken, query);
     final customer = data['customer'] as JsonMap?;
     if (customer == null) {
-      throw Exception('Customer details nahi mili.');
+      throw Exception('Customer details not found.');
     }
 
     return {
@@ -520,12 +567,12 @@ class ShopifyService {
     final errors = result['userErrors'] as List;
 
     if (errors.isNotEmpty) {
-      throw Exception(errors.first['message'] ?? 'Checkout create nahi ho paya');
+      throw Exception(errors.first['message'] ?? 'Checkout could not be created');
     }
 
     final checkoutUrl = result['cart']?['checkoutUrl']?.toString();
     if (checkoutUrl == null || checkoutUrl.isEmpty) {
-      throw Exception('Shopify checkout URL nahi mila.');
+      throw Exception('Shopify checkout URL not found.');
     }
 
     return checkoutUrl;
@@ -646,7 +693,7 @@ class ShopifyService {
         data['customerRecover']?['customerUserErrors'] as List? ?? [];
     if (errors.isNotEmpty) {
       throw Exception(
-        errors.first['message'] ?? 'Reset email bhejne mein problem aayi.',
+        errors.first['message'] ?? 'There was a problem sending the reset email.',
       );
     }
   }
@@ -705,7 +752,7 @@ class ShopifyService {
     final errors = result['customerUserErrors'] as List? ?? [];
     if (errors.isNotEmpty) {
       throw Exception(
-        errors.first['message'] ?? 'Password reset nahi ho paya.',
+        errors.first['message'] ?? 'The password could not be reset.',
       );
     }
 
@@ -1116,6 +1163,7 @@ class ShopifyService {
     }
     return [];
   }
+
   static Future<String?> getFirstVariantIdByProductId(String productId) async {
     const query = r'''
       query GetFirstVariantByProductId($id: ID!) {
@@ -1136,5 +1184,4 @@ class ShopifyService {
     }
     return null;
   }
-
 }

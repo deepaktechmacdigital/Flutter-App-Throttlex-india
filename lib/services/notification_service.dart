@@ -217,7 +217,7 @@ class _NotificationCollectionPageState
                 children: const [
                   SizedBox(height: 180),
                   Center(
-                    child: Text('Is collection me koi product nahi mila.'),
+                    child: Text('No products found in this collection.'),
                   ),
                 ],
               ),
